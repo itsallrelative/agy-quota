@@ -65,6 +65,23 @@ Example `~/.gemini/antigravity/mcp_config.json` with `antigravity-mcp-setup` reg
 }
 ```
 
+#### C. Automatic Check After Every Run (`Stop` Hook — Zero Chat Tokens)
+
+To see your remaining quota automatically at the end of every Antigravity run without spending extra tokens in the chat window, add a `Stop` hook to `~/.gemini/config/hooks.json`:
+
+```json
+{
+  "enabled": true,
+  "Stop": [
+    {
+      "type": "command",
+      "command": "npx agy-quota --compact | xargs -I {} osascript -e 'display notification \"{}\" with title \"Antigravity Quota\"'",
+      "timeout": 15
+    }
+  ]
+}
+```
+
 ## Example Output
 
 ### Default terminal table
