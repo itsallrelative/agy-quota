@@ -1,6 +1,6 @@
 {
   "name": "agy-quota",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Zero-dependency CLI wrapper for Antigravity CLI (agy usage --json) showing model quotas, reset countdowns, and low-quota warnings.",
   "type": "module",
   "bin": {
