@@ -1,0 +1,36 @@
+{
+  "name": "agy-quota",
+  "version": "0.1.0",
+  "description": "Zero-dependency CLI wrapper for Antigravity CLI (agy usage --json) showing model quotas, reset countdowns, and low-quota warnings.",
+  "type": "module",
+  "bin": {
+    "agy-quota": "bin/agy-quota.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "antigravity",
+    "agy",
+    "quota",
+    "usage",
+    "cli",
+    "swiftbar",
+    "xbar",
+    "tmux"
+  ],
+  "author": {
+    "name": "KC Dev Company",
+    "url": "https://kcdevcompany.com/"
+  },
+  "license": "MIT"
+}
