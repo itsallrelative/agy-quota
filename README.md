@@ -1,5 +1,10 @@
 # agy-quota
 
+[![npm version](https://img.shields.io/npm/v/agy-quota.svg)](https://www.npmjs.com/package/agy-quota)
+[![node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org/)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![dependencies](https://img.shields.io/badge/dependencies-0-success.svg)](./package.json)
+
 Zero-dependency Node.js (>= 20) CLI wrapper for Antigravity CLI's official `agy usage --json` output. Shows remaining model quotas, reset countdowns, and low-quota warnings in your terminal, `tmux` status line, shell prompt, or macOS menu bar (SwiftBar / xbar).
 
 ![agy-quota terminal demo](https://raw.githubusercontent.com/itsallrelative/agy-quota/main/docs/demo.gif)
@@ -67,7 +72,7 @@ Example `~/.gemini/antigravity/mcp_config.json` with `antigravity-mcp-setup` reg
 
 #### C. Automatic Check After Every Run (`Stop` Hook — Zero Chat Tokens)
 
-To see your remaining quota automatically at the end of every Antigravity run without spending extra tokens in the chat window, add a `Stop` hook to `~/.gemini/config/hooks.json`:
+To see your remaining quota automatically at the end of every Antigravity run without spending extra tokens in the chat window, add a `Stop` hook to `~/.gemini/config/hooks.json` (tip: add `--delta --compact` so notifications show how much quota the last run burned):
 
 ```json
 {
@@ -75,7 +80,7 @@ To see your remaining quota automatically at the end of every Antigravity run wi
   "Stop": [
     {
       "type": "command",
-      "command": "npx agy-quota --compact | xargs -I {} osascript -e 'display notification \"{}\" with title \"Antigravity Quota\"'",
+      "command": "npx agy-quota --delta --compact | xargs -I {} osascript -e 'display notification \"{}\" with title \"Antigravity Quota\"'",
       "timeout": 15
     }
   ]
@@ -109,12 +114,13 @@ agy-quota --compact
 
 ### SwiftBar / xbar (macOS Menu Bar)
 
-Save as `~/Library/Application Support/SwiftBar/agy-quota.5m.sh` (and `chmod +x`):
+Save as `~/Library/Application Support/SwiftBar/agy-quota.1m.sh` (and `chmod +x`):
 
 ```bash
 #!/usr/bin/env bash
+# <xbar.title>Antigravity Quota</xbar.title>
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
-agy-quota --compact || echo "agy-quota: low/err"
+npx --yes agy-quota --compact 2>/dev/null || echo "agy-quota err"
 ```
 
 ### tmux status bar
@@ -123,7 +129,7 @@ In `~/.tmux.conf`:
 
 ```tmux
 set -g status-interval 60
-set -g status-right "#(agy-quota --compact) | %H:%M"
+set -g status-right '#(npx --yes agy-quota --compact 2>/dev/null) | %H:%M'
 ```
 
 ### CI / Scripting (`--warn` & `--json`)
@@ -142,6 +148,9 @@ agy-quota --json
 | --- | --- | --- |
 | `--compact` | `false` | Single-line output for `tmux`, prompts, or SwiftBar/xbar |
 | `--json` | `false` | Normalized JSON output |
+| `--model <name>` | — | Case-insensitive substring filter for model/group names |
+| `--delta` | `false` | Show quota change since last run (persisted to `~/.cache/agy-quota/last.json`) |
+| `--state-file <path>` | `~/.cache/agy-quota/last.json` | Custom snapshot file path for `--delta` |
 | `--watch <seconds>` | — | Refresh output on an interval |
 | `--warn <pct>` | `20` | Exit with code `1` if any active quota bucket is below `<pct>%` |
 | `--timeout <ms>` | `10000` | Subprocess timeout in milliseconds |
@@ -149,6 +158,12 @@ agy-quota --json
 | `--no-color` | `false` | Disable ANSI colors |
 | `-h`, `--help` | — | Show help message |
 | `-v`, `--version` | — | Show version number |
+
+## Troubleshooting
+
+- **`agy: command not found` in hooks or SwiftBar:** Non-interactive shells often have a minimal `PATH`. Add `export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"` or use the full paths to `node` and `agy-quota.mjs`.
+- **Standalone Gemini API key:** `agy usage --json` does not report plan quotas when signed in with a standalone Gemini API key; check usage in Google AI Studio instead.
+- **No macOS notification banner from `Stop` hook:** Open **System Settings → Notifications**, allow notifications for **Script Editor** (and **Terminal** / **Antigravity** if prompted), and test the hook command once directly in Terminal.
 
 ---
 

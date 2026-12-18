@@ -1,22 +1,26 @@
 import { readFile } from 'node:fs/promises';
 import { fetchUsage } from './fetch.mjs';
-import { parseUsage } from './parse.mjs';
+import { parseUsage, filterGroups } from './parse.mjs';
 import { formatTable, formatCompact, formatJson } from './format.mjs';
+import { getDefaultStateFile, readSnapshot, writeSnapshot, applyDelta } from './delta.mjs';
 
 const HELP_TEXT = `Usage: agy-quota [options]
 
 Display Antigravity CLI model quotas, reset countdowns, and low-quota warnings.
 
 Options:
-  --compact           Single-line output for tmux, prompts, or SwiftBar/xbar
-  --json              Normalized JSON output
-  --watch <seconds>   Refresh output every N seconds
-  --warn <pct>        Exit with code 1 if any quota is below <pct>% (default: 20)
-  --timeout <ms>      Command timeout in milliseconds (default: 10000)
-  --mock <path>       Read a saved "agy usage --json" snapshot file instead of running agy
-  --no-color          Disable ANSI colors
-  -h, --help          Show this help message
-  -v, --version       Show version number
+  --compact             Single-line output for tmux, prompts, or SwiftBar/xbar
+  --json                Normalized JSON output
+  --model <name>        Case-insensitive substring filter for model/group names
+  --delta               Show quota change since last run
+  --state-file <path>   Custom snapshot path for --delta (default: ~/.cache/agy-quota/last.json)
+  --watch <seconds>     Refresh output every N seconds
+  --warn <pct>          Exit with code 1 if any quota is below <pct>% (default: 20)
+  --timeout <ms>        Command timeout in milliseconds (default: 10000)
+  --mock <path>         Read a saved "agy usage --json" snapshot file instead of running agy
+  --no-color            Disable ANSI colors
+  -h, --help            Show this help message
+  -v, --version         Show version number
 `;
 
 async function getVersion() {
@@ -48,6 +52,9 @@ export function parseArgs(argv) {
   const opts = {
     compact: false,
     json: false,
+    model: null,
+    delta: false,
+    stateFile: null,
     watch: null,
     warn: 20,
     timeout: 10_000,
@@ -70,6 +77,20 @@ export function parseArgs(argv) {
       opts.json = true;
     } else if (arg === '--no-color') {
       opts.noColor = true;
+    } else if (arg === '--delta') {
+      opts.delta = true;
+    } else if (arg === '--model' || arg.startsWith('--model=')) {
+      const val = arg.includes('=') ? arg.split('=')[1] : argv[++i];
+      if (!val) {
+        throw new Error('Missing model name for --model');
+      }
+      opts.model = val;
+    } else if (arg === '--state-file' || arg.startsWith('--state-file=')) {
+      const val = arg.includes('=') ? arg.split('=')[1] : argv[++i];
+      if (!val) {
+        throw new Error('Missing file path for --state-file');
+      }
+      opts.stateFile = val;
     } else if (arg === '--watch' || arg.startsWith('--watch=')) {
       const val = arg.includes('=') ? arg.split('=')[1] : argv[++i];
       opts.watch = parseNumberArg('--watch', val, { min: 1 });
@@ -130,19 +151,34 @@ export async function run(argv, deps = {}) {
 
   const renderOnce = async () => {
     const raw = await fetchFn({ timeout: opts.timeout, mockPath: opts.mock });
-    const parsed = parseUsage(raw, { now: nowFn() });
+    const fullParsed = parseUsage(raw, { now: nowFn() });
+
+    let displayParsed = fullParsed;
+    if (opts.delta) {
+      const statePath = opts.stateFile ?? getDefaultStateFile();
+      const prevSnapshot = await readSnapshot(statePath);
+      displayParsed = applyDelta(fullParsed, prevSnapshot);
+
+      if (!opts.mock || opts.stateFile) {
+        await writeSnapshot(statePath, fullParsed);
+      }
+    }
+
+    if (opts.model) {
+      displayParsed = filterGroups(displayParsed, opts.model);
+    }
 
     let output;
     if (opts.json) {
-      output = formatJson(parsed);
+      output = formatJson(displayParsed);
     } else if (opts.compact) {
-      output = formatCompact(parsed, { color: false });
+      output = formatCompact(displayParsed, { color: false });
     } else {
-      output = formatTable(parsed, { color: useColor, warn: opts.warn });
+      output = formatTable(displayParsed, { color: useColor, warn: opts.warn });
     }
 
     stdout.write(`${output}\n`);
-    return parsed.lowestPercent < opts.warn ? 1 : 0;
+    return displayParsed.lowestPercent < opts.warn ? 1 : 0;
   };
 
   if (!opts.watch) {

@@ -281,3 +281,41 @@ function finalizeParsed(groups, description, now) {
     groups: enrichedGroups,
   };
 }
+
+/**
+ * Filters parsed quota groups by a case-insensitive substring match against
+ * group name, shortName, or description, and recalculates `lowestPercent`.
+ * @param {object} parsed
+ * @param {string} modelFilter
+ * @returns {object}
+ */
+export function filterGroups(parsed, modelFilter) {
+  const needle = String(modelFilter || '').trim().toLowerCase();
+  if (!needle) {
+    return parsed;
+  }
+
+  const matched = parsed.groups.filter((group) => {
+    const haystack = [group.name, group.shortName, group.description]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(needle);
+  });
+
+  if (matched.length === 0) {
+    const available = parsed.groups.map((g) => g.name).join(', ');
+    throw new Error(`No model groups matched "${modelFilter}". Available: ${available}`);
+  }
+
+  const buckets = matched.flatMap((g) => g.buckets);
+  const lowestPercent = buckets.length
+    ? Math.min(...buckets.map((b) => b.remainingPercent))
+    : 100;
+
+  return {
+    ...parsed,
+    lowestPercent,
+    groups: matched,
+  };
+}

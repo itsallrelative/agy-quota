@@ -251,3 +251,111 @@ describe('fetchUsage & CLI run()', () => {
     assert.match(errStreams.getErr(), /not found in PATH/);
   });
 });
+
+describe('--model filter', () => {
+  it('filters case-insensitively across compact, table, json, and warn', async () => {
+    const streams = makeStreams();
+    const code = await run(['--model', 'gemini', '--compact', '--warn', '50'], {
+      fetchFn: async () => LIVE_FIXTURE,
+      nowFn: () => NOW,
+      ...streams,
+    });
+    // Claude is 42% (< 50), but Gemini is 78% (>= 50), so filtered --warn passes with 0.
+    assert.equal(code, 0);
+    assert.equal(streams.getOut().trim(), 'Gemini 78% (2h14m)');
+
+    const jsonStreams = makeStreams();
+    assert.equal(
+      await run(['--model', 'CLAUDE', '--json'], {
+        fetchFn: async () => LIVE_FIXTURE,
+        nowFn: () => NOW,
+        ...jsonStreams,
+      }),
+      0
+    );
+    const parsed = JSON.parse(jsonStreams.getOut());
+    assert.equal(parsed.groups.length, 1);
+    assert.equal(parsed.groups[0].shortName, 'Claude');
+  });
+
+  it('exits with code 1 and clear error when no models match', async () => {
+    const streams = makeStreams();
+    const code = await run(['--model', 'llama'], {
+      fetchFn: async () => LIVE_FIXTURE,
+      nowFn: () => NOW,
+      ...streams,
+    });
+    assert.equal(code, 1);
+    assert.match(streams.getErr(), /No model groups matched "llama"/);
+  });
+});
+
+describe('--delta burn-rate tracking', () => {
+  it('omits delta on first run, shows -X% on second run, and skips stale upward resets', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agy-quota-delta-'));
+    const stateFile = join(dir, 'state', 'last.json');
+
+    try {
+      // 1st run: no prior snapshot -> delta omitted in compact & table, null in json
+      const s1 = makeStreams();
+      assert.equal(
+        await run(['--delta', '--compact', '--state-file', stateFile], {
+          fetchFn: async () => LIVE_FIXTURE,
+          nowFn: () => NOW,
+          ...s1,
+        }),
+        0
+      );
+      assert.equal(s1.getOut().trim(), 'Gemini 78% (2h14m) · Claude 42% (4h05m)');
+
+      // 2nd run: Gemini drops 78% -> 74% (-4%), Claude stays 42% (0%)
+      const secondFixture = structuredClone(LIVE_FIXTURE);
+      secondFixture.command.data.groups[0].buckets[1].remaining_fraction = 0.74;
+
+      const s2 = makeStreams();
+      assert.equal(
+        await run(['--delta', '--compact', '--state-file', stateFile], {
+          fetchFn: async () => secondFixture,
+          nowFn: () => NOW,
+          ...s2,
+        }),
+        0
+      );
+      assert.equal(s2.getOut().trim(), 'Gemini 74% (-4%) (2h14m) · Claude 42% (0%) (4h05m)');
+
+      // 3rd run: JSON output includes delta fields
+      const s3 = makeStreams();
+      assert.equal(
+        await run(['--delta', '--json', '--state-file', stateFile], {
+          fetchFn: async () => secondFixture,
+          nowFn: () => NOW,
+          ...s3,
+        }),
+        0
+      );
+      const jsonOut = JSON.parse(s3.getOut());
+      assert.equal(jsonOut.groups[0].delta, 0);
+      assert.equal(jsonOut.groups[0].buckets[1].delta, 0);
+
+      // 4th run: Upward reset (weekly 88% -> 100%, 5h 74% -> 100% with new reset_time) -> delta is null and omitted
+      const resetFixture = structuredClone(secondFixture);
+      resetFixture.command.data.groups[0].buckets[0].remaining_fraction = 1;
+      resetFixture.command.data.groups[0].buckets[0].reset_time = '2026-12-26T00:00:00Z';
+      resetFixture.command.data.groups[0].buckets[1].remaining_fraction = 1;
+      resetFixture.command.data.groups[0].buckets[1].reset_time = '2026-12-19T05:00:00Z';
+
+      const s4 = makeStreams();
+      assert.equal(
+        await run(['--delta', '--compact', '--model', 'gemini', '--state-file', stateFile], {
+          fetchFn: async () => resetFixture,
+          nowFn: () => NOW,
+          ...s4,
+        }),
+        0
+      );
+      assert.equal(s4.getOut().trim(), 'Gemini 100% (7h00m)');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

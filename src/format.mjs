@@ -30,6 +30,14 @@ function formatWindowLabel(window) {
   return window;
 }
 
+function formatDeltaText(delta) {
+  if (typeof delta !== 'number' || Number.isNaN(delta)) {
+    return '';
+  }
+  const sign = delta > 0 ? '+' : '';
+  return ` (${sign}${delta}%)`;
+}
+
 /**
  * Renders the default terminal table with colored progress bars and reset countdowns.
  * @param {object} parsed
@@ -51,11 +59,15 @@ export function formatTable(parsed, { color = true, warn = 20 } = {}) {
       const tone = colorForPercent(bucket.remainingPercent);
       const bar = paint(renderBar(bucket.remainingPercent), tone, color);
       const pct = paint(`${String(bucket.remainingPercent).padStart(3)}%`, tone, color);
+      const deltaStr =
+        typeof bucket.delta === 'number'
+          ? paint(formatDeltaText(bucket.delta), bucket.delta < 0 ? ANSI.yellow : ANSI.dim, color)
+          : '';
       const reset = bucket.resetCountdown
         ? paint(`resets in ${bucket.resetCountdown}`, ANSI.dim, color)
         : paint('full', ANSI.dim, color);
 
-      lines.push(`  ${label} ${bar} ${pct}  ${reset}`);
+      lines.push(`  ${label} ${bar} ${pct}${deltaStr}  ${reset}`);
     }
   }
 
@@ -84,8 +96,9 @@ export function formatCompact(parsed, { color = false } = {}) {
     }
     const tone = colorForPercent(primary.remainingPercent);
     const pct = paint(`${primary.remainingPercent}%`, tone, color);
+    const deltaStr = formatDeltaText(primary.delta);
     const countdown = primary.resetCountdownCompact ? ` (${primary.resetCountdownCompact})` : '';
-    return `${group.shortName} ${pct}${countdown}`;
+    return `${group.shortName} ${pct}${deltaStr}${countdown}`;
   });
 
   return parts.join(' · ');
