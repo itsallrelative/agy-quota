@@ -87,6 +87,8 @@ To see your remaining quota automatically at the end of every Antigravity run wi
 }
 ```
 
+![agy-quota delta and warn demo](https://raw.githubusercontent.com/itsallrelative/agy-quota/main/docs/demo-delta.gif)
+
 ## Example Output
 
 ### Default terminal table
