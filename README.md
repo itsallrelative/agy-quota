@@ -19,6 +19,52 @@ npm install -g agy-quota
 agy-quota
 ```
 
+## Why This Exists
+
+Checking remaining 5-hour or weekly model quotas and reset times normally means opening Settings or switching context away from your editor or terminal. While Antigravity CLI already exposes official quota data via `agy usage --json`, raw JSON is inconvenient to glance at in a shell prompt, `tmux` status bar, macOS menu bar (SwiftBar/xbar), or automation script.
+
+`agy-quota` wraps the local, unmodified `agy` binary with zero runtime dependencies (never touching OAuth tokens or undocumented endpoints) and turns that JSON into:
+
+- A scannable, color-coded progress table with human-readable reset countdowns
+- A `--compact` single-line readout for status bars and prompts
+- Exit-code warnings (`--warn <pct>`) so scripts can pause or alert before hitting a limit
+
+## Integrating with Antigravity
+
+### In the Antigravity Chat Window
+
+You can ask the agent to check your quota anytime in a conversation via its terminal tool (for example, *"Check my remaining quota with `npx agy-quota` before starting this refactor"* or *"Run `npx agy-quota --compact`"*).
+
+Optionally, drop a rule in `.agents/rules/quota-check.md` so the agent knows to check quota before large multi-step runs:
+
+```markdown
+# Quota Check
+Before starting large multi-step refactors or long-running tasks, run `npx agy-quota --compact` to verify remaining model quota and reset windows.
+```
+
+### Alongside `mcp_config.json` (Tooling & MCP Setup)
+
+`agy-quota` is a **CLI tool, not an MCP server**—do **not** add it to `mcpServers` in `~/.gemini/antigravity/mcp_config.json` or `.agents/mcp_config.json`. Keeping it as a CLI avoids adding unnecessary tool-schema token bloat to every turn.
+
+Instead, it pairs with your MCP tooling ecosystem:
+
+- **`mcp-budget`** — measures how many context tokens your `mcp_config.json` servers consume per turn
+- **`agy-quota`** — shows how much model quota remains and when it resets
+- **`antigravity-mcp-setup`** — exposes a stdio MCP server via `serve` to manage and repair `mcp_config.json`
+
+Example `~/.gemini/antigravity/mcp_config.json` with `antigravity-mcp-setup` registered while `agy-quota` and `mcp-budget` stay zero-overhead CLI companions:
+
+```json
+{
+  "mcpServers": {
+    "antigravity-mcp-setup": {
+      "command": "npx",
+      "args": ["-y", "antigravity-mcp-setup", "serve"]
+    }
+  }
+}
+```
+
 ## Example Output
 
 ### Default terminal table
